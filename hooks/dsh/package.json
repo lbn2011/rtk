@@ -1,0 +1,16 @@
+{
+  "name": "@rtk-ai/dsh",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Compress completed DSH bash output with RTK while preserving command execution and permissions.",
+  "license": "Apache-2.0",
+  "engines": { "dsh": ">=0.2.2-rc.1" },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "cordis.patch.yml", "locale/*.json", "icon.svg"],
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}

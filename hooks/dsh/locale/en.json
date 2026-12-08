@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "RTK output compression",
+    "description": "Compress supported completed bash output with RTK. Commands, permissions, exit codes and stderr stay intact."
+  }
+}

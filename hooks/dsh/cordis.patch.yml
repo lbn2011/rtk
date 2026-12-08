@@ -1,0 +1,4 @@
+- insert:
+    - id: rtk-dsh-output
+      name: '@rtk-ai/dsh'
+      config: {}
