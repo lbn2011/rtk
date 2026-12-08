@@ -37,12 +37,16 @@ fn run_hook(path: &std::path::Path) -> std::process::Output {
         .stderr(Stdio::piped())
         .spawn()
         .expect("spawn hook");
-    child
+    if let Err(err) = child
         .stdin
         .take()
         .expect("stdin")
         .write_all(PAYLOAD.as_bytes())
-        .expect("write payload");
+    {
+        // The missing-RTK hook can exit before reading stdin. Its exit status
+        // and output are still checked below, regardless of process scheduling.
+        assert_eq!(err.kind(), std::io::ErrorKind::BrokenPipe, "write payload");
+    }
     child.wait_with_output().expect("hook output")
 }
 
