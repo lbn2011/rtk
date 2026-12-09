@@ -460,6 +460,9 @@ pub(crate) enum AgentPath {
     /// prefix commands itself. There is no hook and no permission surface, so
     /// only the rewrite rules apply.
     RulesOnly,
+    /// A post-execute stdout filter. DSH owns command execution and permissions;
+    /// RTK never proposes or approves a replacement command on this path.
+    OutputFilter,
 }
 
 impl AgentPath {
@@ -497,6 +500,7 @@ impl AgentPath {
             "trae" => Some(Self::InProcess(Host::Trae)),
             "cursor" => Some(Self::InProcess(Host::Cursor)),
             "droid" => Some(Self::InProcess(Host::Droid)),
+            "dsh" => Some(Self::OutputFilter),
             "gemini" => Some(Self::InProcess(Host::Gemini)),
             // OpenClaw applies its own exec policy to whatever the
             // `before_tool_call` hook returns, so RTK asking as well is a
@@ -520,6 +524,7 @@ impl AgentPath {
         "copilot",
         "cursor",
         "droid",
+        "dsh",
         "gemini",
         "hermes",
         "kilocode",
@@ -548,7 +553,7 @@ impl AgentPath {
             // never where the verdict comes from.
             Self::ViaRewrite(_) => super::permissions::check_command_for(cmd, Host::Claude),
             // No hook, so no rules to consult.
-            Self::RulesOnly => PermissionVerdict::Default,
+            Self::RulesOnly | Self::OutputFilter => PermissionVerdict::Default,
         }
     }
 
@@ -557,7 +562,9 @@ impl AgentPath {
     fn approval_owner(&self) -> ApprovalOwner {
         match self {
             Self::ViaRewrite(owner) => *owner,
-            Self::ClaudeHook | Self::InProcess(_) | Self::RulesOnly => ApprovalOwner::Rtk,
+            Self::ClaudeHook | Self::InProcess(_) | Self::RulesOnly | Self::OutputFilter => {
+                ApprovalOwner::Rtk
+            }
         }
     }
 
@@ -565,6 +572,9 @@ impl AgentPath {
     /// runtime, including discarding a rewrite that changed nothing and
     /// relaxing the default ask the agent would only ask about twice.
     pub(crate) fn decide(&self, cmd: &str) -> HookDecision {
+        if matches!(self, Self::OutputFilter) {
+            return HookDecision::Defer;
+        }
         if matches!(self, Self::ClaudeHook) {
             let permissions = super::permissions::check_claude_hook_command(cmd);
             return decide_for_claude_hook_at(cmd, &permissions, None);
@@ -1128,6 +1138,16 @@ mod tests {
             AgentPath::lookup("opencode"),
             Some(AgentPath::InProcess(Host::OpenCode))
         ));
+    }
+
+    /// Output filtering must never enter command rewriting or permission checks.
+    #[test]
+    fn dsh_output_filter_never_rewrites_commands() {
+        let path = AgentPath::lookup("dsh").expect("DSH diagnostic path");
+        assert!(matches!(path, AgentPath::OutputFilter));
+        for command in ["cargo test", "git diff", "rm -rf /", "unknown-command"] {
+            assert!(matches!(path.decide(command), HookDecision::Defer));
+        }
     }
 
     /// Everything advertised in the error message must actually resolve.

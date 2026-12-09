@@ -66,6 +66,8 @@ pub enum AgentTarget {
     Vibe,
     /// Oh My Pi (OMP)
     Omp,
+    /// DeepSeek Harness (DSH) post-execute output filter bundle
+    Dsh,
 }
 
 #[cfg(feature = "engine")]
@@ -2389,6 +2391,9 @@ where
     } else if agent == Some(AgentTarget::Vibe) {
         hooks::init::uninstall_vibe(ctx)?;
         Ok(0)
+    } else if agent == Some(AgentTarget::Dsh) {
+        hooks::init::uninstall_dsh(global, ctx)?;
+        Ok(0)
     } else {
         let cursor = agent == Some(AgentTarget::Cursor);
         let pi = agent == Some(AgentTarget::Pi);
@@ -3048,7 +3053,11 @@ fn run_cli() -> Result<i32> {
                 hooks::init::PatchMode::Ask
             };
             if show {
-                hooks::init::show_config(codex, agent == Some(AgentTarget::Omp))?;
+                if agent == Some(AgentTarget::Dsh) {
+                    hooks::init::show_dsh_config(global)?;
+                } else {
+                    hooks::init::show_config(codex, agent == Some(AgentTarget::Omp))?;
+                }
             } else if uninstall && copilot {
                 if global {
                     hooks::init::uninstall_copilot_global(ctx)?;
@@ -3094,6 +3103,8 @@ fn run_cli() -> Result<i32> {
                 hooks::init::run_kimi_mode(ctx)?;
             } else if agent == Some(AgentTarget::Hermes) {
                 hooks::init::run_hermes_mode(ctx)?;
+            } else if agent == Some(AgentTarget::Dsh) {
+                hooks::init::run_dsh_mode(global, ctx)?;
             } else if agent == Some(AgentTarget::Droid) {
                 hooks::init::run_droid_mode(global, ctx)?;
             } else if agent == Some(AgentTarget::Vibe) {
@@ -3706,6 +3717,13 @@ fn run_cli() -> Result<i32> {
                 let Some(path) = AgentPath::from_agent(&agent) else {
                     return Ok(2);
                 };
+                if matches!(path, AgentPath::OutputFilter) {
+                    eprintln!(
+                        "POST-EXEC OUTPUT FILTER: DSH filters completed foreground stdout; no command rewrite for: {}",
+                        raw
+                    );
+                    return Ok(1);
+                }
                 match path.decide(&raw) {
                     HookDecision::AllowRewrite(rewritten)
                     | HookDecision::AskRewrite(rewritten, _) => {
@@ -4366,6 +4384,31 @@ mod tests {
                 assert_eq!(agent, Some(AgentTarget::Hermes));
             }
             _ => panic!("Expected Init command"),
+        }
+    }
+
+    #[test]
+    fn test_try_parse_init_agent_dsh_modes() {
+        for mode in ["--dry-run", "--show", "--uninstall"] {
+            let cli = try_parse_cli_from(["rtk", "init", "--agent", "dsh", "--global", mode])
+                .expect("DSH init flags");
+            match cli.command {
+                Commands::Init {
+                    agent,
+                    global,
+                    dry_run,
+                    show,
+                    uninstall,
+                    ..
+                } => {
+                    assert_eq!(agent, Some(AgentTarget::Dsh));
+                    assert!(global);
+                    assert_eq!(dry_run, mode == "--dry-run");
+                    assert_eq!(show, mode == "--show");
+                    assert_eq!(uninstall, mode == "--uninstall");
+                }
+                _ => panic!("Expected Init command"),
+            }
         }
     }
 
